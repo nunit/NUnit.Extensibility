@@ -22,15 +22,8 @@ namespace NUnit.Extensibility
         {
             switch (path)
             {
-                // NYI and probably will not be implemented as we know of
-                // no existing v3 IService extensions.
-                //case "/NUnit/Engine/TypeExtensions/IService":
-                //    return new ServiceWrapper(extension);
                 case "/NUnit/Engine/TypeExtensions/ITestEventListener":
                     return new TestEventListenerWrapper(extension);
-                // TODO: NYI
-                //case "/NUnit/Engine/TypeExtensions/IDriverFactory":
-                //    return new DriverFactoryWrapper(extension);
                 // Not supported: a V3 project loader returns V3 project and
                 // package objects, which would need wrappers of their own.
                 // The V4 project loaders cover the same project formats.
