@@ -3,7 +3,9 @@
   <PropertyGroup>
     <TargetFrameworks>net462;netstandard2.0</TargetFrameworks>
     <RootNamespace>NUnit.Extensibility</RootNamespace>
-    <OutputPath>..\..\bin\$(Configuration)\fakes</OutputPath>
+    <!-- A folder of its own, as in a real V3 extension package, so that the V3 nunit.engine.api.dll
+         copied beside it isn't overwritten by the V4 NUnit.Engine.Api.dll the other fakes use. -->
+    <OutputPath>..\..\bin\$(Configuration)\fakes\v3</OutputPath>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0</FileVersion>
     <AssemblyName>FakeV3Extensions</AssemblyName>

@@ -20,15 +20,16 @@ namespace NUnit.Extensibility
 
         public static ExtensionWrapper Wrap(object extension, string path)
         {
+            // The path is that of the V4 extension point on which the V3 extension was installed.
             switch (path)
             {
-                case "/NUnit/Engine/TypeExtensions/ITestEventListener":
+                case "/NUnit/Engine/TestEventListeners":
                     return new TestEventListenerWrapper(extension);
                 // Not supported: a V3 project loader returns V3 project and
                 // package objects, which would need wrappers of their own.
                 // The V4 project loaders cover the same project formats.
-                //case "/NUnit/Engine/TypeExtensions/IProjectLoader":
-                case "/NUnit/Engine/TypeExtensions/IResultWriter":
+                //case "/NUnit/Engine/ProjectLoaders":
+                case "/NUnit/Engine/ResultWriters":
                     return new ResultWriterWrapper(extension);
                 default:
                     throw new ExtensibilityException($"No wrapper available for extension path {path}");

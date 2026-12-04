@@ -118,16 +118,18 @@ namespace NUnit.Extensibility
             Assert.That(voidMethodSignatures, Has.Length.EqualTo(1));
         }
 
-        [TestCase("/NUnit/Engine/TypeExtensions/ITestEventListener", typeof(Wrappers.TestEventListenerWrapper))]
-        [TestCase("/NUnit/Engine/TypeExtensions/IResultWriter", typeof(Wrappers.ResultWriterWrapper))]
+        // Wrap is called with the path of the V4 extension point the V3 extension was installed on.
+        [TestCase("/NUnit/Engine/TestEventListeners", typeof(Wrappers.TestEventListenerWrapper))]
+        [TestCase("/NUnit/Engine/ResultWriters", typeof(Wrappers.ResultWriterWrapper))]
         public void SupportedV3ExtensionsAreWrapped(string path, Type wrapperType)
         {
             Assert.That(ExtensionWrapper.Wrap(new object(), path), Is.TypeOf(wrapperType));
         }
 
-        [TestCase("/NUnit/Engine/TypeExtensions/IProjectLoader")]
-        [TestCase("/NUnit/Engine/TypeExtensions/IDriverFactory")]
-        [TestCase("/NUnit/Engine/TypeExtensions/IService")]
+        [TestCase("/NUnit/Engine/ProjectLoaders")]
+        [TestCase("/NUnit/Engine/FrameworkDrivers")]
+        [TestCase("/NUnit/Engine/Services")]
+        [TestCase("/NUnit/Engine/AgentLaunchers")]
         public void UnsupportedV3ExtensionsThrow(string path)
         {
             Assert.That(() => ExtensionWrapper.Wrap(new object(), path),

@@ -23,6 +23,14 @@ namespace NUnit.Extensibility
 #else
             Path.Combine(new DirectoryInfo(THIS_ASSEMBLY_DIRECTORY).Parent!.FullName, "fakes/netstandard2.0");
 #endif
+#if SUPPORT_V3_EXTENSIONS
+        private static readonly string FAKE_V3_EXTENSIONS_DIRECTORY =
+#if NETFRAMEWORK
+            Path.Combine(new DirectoryInfo(THIS_ASSEMBLY_DIRECTORY).Parent!.FullName, "fakes/v3/net462");
+#else
+            Path.Combine(new DirectoryInfo(THIS_ASSEMBLY_DIRECTORY).Parent!.FullName, "fakes/v3/netstandard2.0");
+#endif
+#endif
 
         private const string FAKE_AGENT_LAUNCHER_EXTENSION = "NUnit.Engine.Fakes.FakeAgentLauncherExtension";
         private const string FAKE_FRAMEWORK_DRIVER_EXTENSION = "NUnit.Engine.Fakes.FakeFrameworkDriverExtension";
@@ -108,6 +116,9 @@ namespace NUnit.Extensibility
 
             // Find Fake Extensions using alternate start directory
             _extensionManager.FindExtensionAssemblies(FAKE_EXTENSIONS_PARENT_DIRECTORY);
+#if SUPPORT_V3_EXTENSIONS
+            _extensionManager.FindExtensionAssemblies(FAKE_V3_EXTENSIONS_DIRECTORY);
+#endif
             _extensionManager.InstallExtensions();
         }
 
@@ -199,6 +210,62 @@ namespace NUnit.Extensibility
                 Assert.That(ep.Extensions.Count, Is.EqualTo(extensionCount), $"Failed for ExtensionPoint {path}");
             }
         }
+
+#if SUPPORT_V3_EXTENSIONS
+        [Test]
+        public void V3EventListenerIsCreatedAndReceivesEvents()
+        {
+            var node = GetExtensionNode(FAKE_V3_EVENT_LISTENER_EXTENSION);
+
+            var listener = node.ExtensionObject as ITestEventListener;
+
+            Assert.That(listener, Is.Not.Null, $"No listener created: {node.Exception}");
+            Assert.That(node.Status, Is.EqualTo(ExtensionStatus.Loaded));
+
+            var savedOut = Console.Out;
+            var output = new StringWriter();
+            try
+            {
+                Console.SetOut(output);
+                listener!.OnTestEvent("<test-case id='1-1001'/>");
+            }
+            finally
+            {
+                Console.SetOut(savedOut);
+            }
+
+            Assert.That(output.ToString(), Does.Contain("EventListener: <test-case id='1-1001'/>"));
+        }
+
+        [Test]
+        public void V3ResultWriterIsCreated()
+        {
+            var node = GetExtensionNode(FAKE_V3_RESULT_WRITER_EXTENSION);
+
+            Assert.That(node.ExtensionObject, Is.InstanceOf<IResultWriter>(), $"No result writer created: {node.Exception}");
+            Assert.That(node.Status, Is.EqualTo(ExtensionStatus.Loaded));
+        }
+
+        [Test]
+        public void V3EventListenerIsReturnedByGetExtensions()
+        {
+            Assert.That(_extensionManager.GetExtensions<ITestEventListener>(),
+                Has.Some.InstanceOf<Wrappers.TestEventListenerWrapper>());
+        }
+
+        [Test]
+        public void V3ExtensionThatCannotBeWrappedIsMarkedAsError()
+        {
+            var node = GetExtensionNode(FAKE_V3_PROJECT_LOADER_EXTENSION);
+
+            Assert.That(node.ExtensionObject, Is.Null);
+            Assert.That(node.Status, Is.EqualTo(ExtensionStatus.Error));
+            Assert.That(node.Exception, Is.Not.Null);
+        }
+
+        private ExtensionNode GetExtensionNode(string typeName) =>
+            _extensionManager.Extensions.Single(node => node.TypeName == typeName);
+#endif
 
         [Test]
         public void ExtensionMayBeDisabledByDefault()
