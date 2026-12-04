@@ -139,6 +139,7 @@ namespace NUnit.Extensibility
                         Enabled = false;
                         Exception = new ExtensibilityException(
                             $"Error constructing '{TypeName}'.", ex);
+                        log.Error($"Extension {TypeName} at {Path} could not be created and is disabled: {ex}");
                     }
 
                 return _extensionObject;
