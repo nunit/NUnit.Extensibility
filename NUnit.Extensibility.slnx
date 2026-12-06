@@ -25,6 +25,7 @@
   </Folder>
   <Folder Name="/Solution Items/.github/workflows/">
     <File Path=".github/workflows/NUnit.Extensibility.CI.yml" />
+    <File Path=".github/workflows/Release.yml" />
   </Folder>
   <Project Path="src/FakeExtensions/FakeExtensions.csproj" />
   <Project Path="src/FakeV3Extensions/FakeV3Extensions.csproj" />
