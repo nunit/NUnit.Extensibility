@@ -22,7 +22,7 @@ namespace NUnit.Engine.Fakes
         public bool IsSupportedTestFramework(AssemblyName reference) => throw new NotImplementedException();
     }
 
-    [Extension(ExtensibilityVersion = "4.0.0")]
+    [Extension(ExtensibilityVersion = "3.99")]
     public class FakeProjectLoaderExtension : IProjectLoader
     {
         public bool CanLoadFrom(string path) => throw new NotImplementedException();
@@ -40,7 +40,7 @@ namespace NUnit.Engine.Fakes
         public void WriteResultFile(XmlNode resultNode, string outputPath) => throw new NotImplementedException();
     }
 
-    [Extension(ExtensibilityVersion = "4.0.0")]
+    [Extension(HostVersion = "0.0")]
     public class FakeEventListenerExtension : ITestEventListener
     {
         public void OnTestEvent(string report)
@@ -94,5 +94,15 @@ namespace NUnit.Engine.Fakes
     public class FakeExtension_NoExtensionPointFound
     {
         public void SomeMethod() => throw new NotImplementedException();
+    }
+
+    [Extension(ExtensibilityVersion = "999.0")]
+    public class FakeExtensionRequiringNewExtensibility : FakeEventListenerExtension
+    {
+    }
+
+    [Extension(HostVersion = "999.0")]
+    public class FakeExtensionRequiringNewHost : FakeEventListenerExtension
+    {
     }
 }
