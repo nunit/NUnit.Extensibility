@@ -38,12 +38,16 @@ namespace NUnit.Extensibility
         public bool Enabled { get; set; }
 
         /// <summary>
-        /// The version of NUnit.Extensibility used by this extension
+        /// The minimum assembly version of NUnit.Extensibility required by this
+        /// extension. If omitted, the minimum is 4.0.
         /// </summary>
         public string? ExtensibilityVersion { get; set; }
 
         /// <summary>
-        /// The minimum version of the host required by this extension
+        /// The minimum assembly version of the host's entry assembly required
+        /// by this extension. If set, the host must have a managed entry assembly
+        /// whose version meets the requirement. If omitted, there is no host
+        /// version requirement.
         /// </summary>
         public string? HostVersion { get; set; }
     }

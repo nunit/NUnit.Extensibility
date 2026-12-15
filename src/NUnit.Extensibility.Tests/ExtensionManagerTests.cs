@@ -136,6 +136,28 @@ namespace NUnit.Extensibility
                 Is.EquivalentTo(KnownExtensions));
         }
 
+        [TestCase("FakeProjectLoaderExtension", true)]
+        [TestCase("FakeEventListenerExtension", true)]
+        [TestCase("FakeExtensionRequiringNewExtensibility", false)]
+        [TestCase("FakeExtensionRequiringNewHost", false)]
+        public void DiscoversExtensionsThatMeetVersionRequirements(string typeName, bool expected)
+        {
+            var found = _extensionManager.Extensions.Any(ext => ext.TypeName == $"NUnit.Engine.Fakes.{typeName}");
+            Assert.That(found, Is.EqualTo(expected));
+        }
+
+        [TestCase("4.0.1.0", "4.0.0", true)]
+        [TestCase("4.0.1.0", "4.0.2", false)]
+        [TestCase("4.1.0.0", "4.0", true)]
+        [TestCase("4.1.0.0", "4.2", false)]
+        [TestCase("4.0.0.0", "4.0.0.0", true)]
+        [TestCase(null, "4.0", false)]
+        public void MeetsMinimumVersion(string? actual, string minimum, bool expected)
+        {
+            var actualVersion = actual is null ? null : new Version(actual);
+            Assert.That(ExtensionManager.MeetsMinimumVersion(actualVersion, new Version(minimum)), Is.EqualTo(expected));
+        }
+
         [Test]
         public void AllExtensionsUseTheLatestVersion()
         {

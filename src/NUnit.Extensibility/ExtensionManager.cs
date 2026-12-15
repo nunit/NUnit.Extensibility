@@ -478,7 +478,8 @@ namespace NUnit.Extensibility
         {
             log.Info($"Scanning {extensionAssembly.FilePath} for Extensions");
 
-            if (!CanLoadTargetFramework(Assembly.GetEntryAssembly(), extensionAssembly))
+            var hostAssembly = Assembly.GetEntryAssembly();
+            if (!CanLoadTargetFramework(hostAssembly, extensionAssembly))
             {
                 log.Info($"{extensionAssembly.FilePath} cannot be loaded on this runtime");
                 return;
@@ -503,9 +504,17 @@ namespace NUnit.Extensibility
                     Version extensibilityVersion = extensibilityVersionSetting is not null
                         ? new Version(extensibilityVersionSetting)
                         : DEFAULT_EXTENSIBILITY_VERSION;
-                    if (!CheckExtensibilityVersion(extensibilityVersion))
+                    if (!MeetsMinimumVersion(THIS_VERSION, extensibilityVersion))
                     {
-                        log.Warning($"  Ignoring {extensionType.Name}. It requires extensibility version {extensibilityVersionSetting}.");
+                        log.Warning($"  Ignoring {extensionType.Name}. It requires extensibility version {extensibilityVersion}.");
+                        continue;
+                    }
+
+                    string? hostVersionSetting = extensionAttr.GetNamedArgument(nameof(ExtensionAttribute.HostVersion)) as string;
+                    if (hostVersionSetting is not null &&
+                        !MeetsMinimumVersion(hostAssembly?.GetName().Version, new Version(hostVersionSetting)))
+                    {
+                        log.Warning($"  Ignoring {extensionType.Name}. It requires host version {hostVersionSetting}.");
                         continue;
                     }
 
@@ -562,23 +571,8 @@ namespace NUnit.Extensibility
             }
         }
 
-        private bool CheckExtensibilityVersion(Version extensibilityVersion)
-        {
-            Guard.OperationValid(extensibilityVersion.Major >= 0 && extensibilityVersion.Minor >= 0,
-                $"At least major and minor components must be specified for the ExtensibilityVersion property");
-
-            if (extensibilityVersion.Major > THIS_VERSION.Major)
-                return true;
-            if (extensibilityVersion.Major < THIS_VERSION.Major)
-                return false;
-
-            if (extensibilityVersion.Minor > THIS_VERSION.Minor)
-                return true;
-            if (extensibilityVersion.Minor < THIS_VERSION.Minor)
-                return false;
-
-            return extensibilityVersion.Build == -1 || extensibilityVersion.Build >= THIS_VERSION.Build;
-        }
+        internal static bool MeetsMinimumVersion(Version? actualVersion, Version minimumVersion)
+            => actualVersion is not null && actualVersion >= minimumVersion;
 
         private const string NETFRAMEWORK = ".NETFramework";
         private const string NETCOREAPP = ".NETCoreApp";
