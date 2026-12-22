@@ -76,7 +76,7 @@ namespace NUnit.Extensibility
         public ExtensionStatus Status { get; set; }
 
         /// <summary>
-        /// Exception thrown in creating the ExtensionObject, if Status is error, otherwise null.
+        /// The reason the extension can't run, or the exception thrown in creating the ExtensionObject, if Status is Error.
         /// </summary>
         public Exception? Exception { get; set; }
 

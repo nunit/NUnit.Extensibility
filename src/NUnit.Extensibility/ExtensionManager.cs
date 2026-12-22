@@ -237,13 +237,18 @@ namespace NUnit.Extensibility
         }
 
         /// <summary>
-        /// Enable or disable an extension
+        /// Enable or disable an extension. An extension with an error can't be enabled.
         /// </summary>
         public void EnableExtension(string typeName, bool enabled)
         {
             foreach (var node in _extensions)
                 if (node.TypeName == typeName)
-                    node.Enabled = enabled;
+                {
+                    if (enabled && node.Status == ExtensionStatus.Error)
+                        log.Warning($"Extension {typeName} can't be enabled: {node.Exception?.Message}");
+                    else
+                        node.Enabled = enabled;
+                }
         }
 
         /// <summary>
@@ -467,12 +472,16 @@ namespace NUnit.Extensibility
         }
 
         private static readonly Version THIS_VERSION = Assembly.GetExecutingAssembly().GetName().Version ?? new Version();
-        private static readonly Version DEFAULT_EXTENSIBILITY_VERSION = new Version(4, 0);
+
+        // The first version of NUnit.Extensibility, used if an extension doesn't specify one
+        private static readonly Version MINIMUM_EXTENSIBILITY_VERSION = new Version(4, 0);
 
         /// <summary>
         /// Scan a single assembly for extensions marked by ExtensionAttribute.
         /// For each extension, create an ExtensionNode and link it to the
-        /// correct ExtensionPoint. Public for testing.
+        /// correct ExtensionPoint. Extensions that require a newer version of
+        /// NUnit.Extensibility or of the host are ignored. Those that can never
+        /// run are reported as errors and disabled. Public for testing.
         /// </summary>
         public void FindExtensionsInAssembly(ExtensionAssembly extensionAssembly)
         {
@@ -500,22 +509,33 @@ namespace NUnit.Extensibility
 
                 if (extensionAttr is not null)
                 {
+                    // The reason this extension can never run, if there is one
+                    string? error = null;
+
                     string? extensibilityVersionSetting = extensionAttr.GetNamedArgument(nameof(ExtensionAttribute.ExtensibilityVersion)) as string;
-                    Version extensibilityVersion = extensibilityVersionSetting is not null
-                        ? new Version(extensibilityVersionSetting)
-                        : DEFAULT_EXTENSIBILITY_VERSION;
-                    if (!MeetsMinimumVersion(THIS_VERSION, extensibilityVersion))
+                    if (extensibilityVersionSetting is not null)
                     {
-                        log.Warning($"  Ignoring {extensionType.Name}. It requires extensibility version {extensibilityVersion}.");
-                        continue;
+                        if (!Version.TryParse(extensibilityVersionSetting, out Version? extensibilityVersion))
+                            error = InvalidVersionMessage(nameof(ExtensionAttribute.ExtensibilityVersion), extensibilityVersionSetting);
+                        else if (extensibilityVersion < MINIMUM_EXTENSIBILITY_VERSION)
+                            error = $"{nameof(ExtensionAttribute.ExtensibilityVersion)} '{extensibilityVersionSetting}' is below the minimum, {MINIMUM_EXTENSIBILITY_VERSION}.";
+                        else if (!MeetsMinimumVersion(THIS_VERSION, extensibilityVersion))
+                        {
+                            log.Warning($"  Ignoring {extensionType.Name}. It requires extensibility version {extensibilityVersion}.");
+                            continue;
+                        }
                     }
 
                     string? hostVersionSetting = extensionAttr.GetNamedArgument(nameof(ExtensionAttribute.HostVersion)) as string;
-                    if (hostVersionSetting is not null &&
-                        !MeetsMinimumVersion(hostAssembly?.GetName().Version, new Version(hostVersionSetting)))
+                    if (hostVersionSetting is not null)
                     {
-                        log.Warning($"  Ignoring {extensionType.Name}. It requires host version {hostVersionSetting}.");
-                        continue;
+                        if (!Version.TryParse(hostVersionSetting, out Version? hostVersion))
+                            error ??= InvalidVersionMessage(nameof(ExtensionAttribute.HostVersion), hostVersionSetting);
+                        else if (!MeetsMinimumVersion(hostAssembly?.GetName().Version, hostVersion))
+                        {
+                            log.Warning($"  Ignoring {extensionType.Name}. It requires host version {hostVersionSetting}.");
+                            continue;
+                        }
                     }
 
                     string? extensionAttrPath = (string?)extensionAttr.GetNamedArgument(nameof(ExtensionAttribute.Path));
@@ -557,11 +577,26 @@ namespace NUnit.Extensibility
                         ? GetExtensionPoint(extensionAttrPath)
                         : DeduceExtensionPointFromType(extensionType);
 
+#if SUPPORT_V3_EXTENSIONS
+                    if (isV3Extension && ep is not null && !ExtensionWrapper.CanWrap(ep.Path))
+                        error ??= ExtensionWrapper.NoWrapperMessage(ep.Path);
+#endif
+
+                    if (error is not null)
+                    {
+                        log.Error($"  {extensionType.FullName} can't run and is disabled: {error}");
+                        node.Status = ExtensionStatus.Error;
+                        node.Enabled = false;
+                        node.Exception = new ExtensibilityException(error);
+                    }
+
                     if (ep is null)
                     {
                         log.Warning($"Extension ignored - Unable to deduce ExtensionPoint.");
+                        // Hosts list extensions by extension point or as Unknown,
+                        // so this applies even if there's an error to report.
                         node.Status = ExtensionStatus.Unknown;
-                        node.Exception = new Exception("Unable to deduce ExtensionPoint");
+                        node.Exception ??= new Exception("Unable to deduce ExtensionPoint");
                         continue;
                     }
 
@@ -570,6 +605,9 @@ namespace NUnit.Extensibility
                 }
             }
         }
+
+        private static string InvalidVersionMessage(string propertyName, string value) =>
+            $"{propertyName} '{value}' is not a valid version. Use two to four numbers, such as '4.0'.";
 
         internal static bool MeetsMinimumVersion(Version? actualVersion, Version minimumVersion)
             => actualVersion is not null && actualVersion >= minimumVersion;

@@ -16,7 +16,7 @@ namespace NUnit.Extensibility
         Unloaded,
         /// <summary>Extension has been loaded</summary>
         Loaded,
-        /// <summary>An error occurred trying to load the extension</summary>
+        /// <summary>The extension can't run, or an error occurred trying to load it</summary>
         Error,
         /// <summary>Extension without a corresponding path./summary>
         Unknown,
@@ -41,7 +41,7 @@ namespace NUnit.Extensibility
         ExtensionStatus Status { get; }
 
         /// <summary>
-        /// Exception thrown in creating the ExtensionObject, if Status is error, otherwise null.
+        /// The reason the extension can't run, or the exception thrown in creating the ExtensionObject, if Status is Error.
         /// </summary>
         Exception? Exception { get; }
 
