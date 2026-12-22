@@ -78,6 +78,14 @@ namespace NUnit.Extensibility
         public string[] PackagePrefixes { get; set; } = ["NUnit.Extension."];
         public string TypeExtensionPath { get; set; } = DEFAULT_TYPE_EXTENSION_PATH;
 
+        /// <summary>
+        /// Gets or sets a value indicating whether to include extensions that target
+        /// a framework the current process can't load. This is for hosts that only list
+        /// extensions: creating such an extension fails. Set it before calling any of
+        /// the Find methods. The default is false.
+        /// </summary>
+        public bool IncludeAllTargetFrameworks { get; set; }
+
         #region Extension Points
 
         /// <summary>
@@ -432,8 +440,8 @@ namespace NUnit.Extensibility
                 var candidateAssembly = new ExtensionAssembly(filePath, fromWildCard);
                 string assemblyName = candidateAssembly.AssemblyName;
 
-                // We never add assemblies unless the host can load them
-                if (!CanLoadTargetFramework(Assembly.GetEntryAssembly(), candidateAssembly))
+                // We only add assemblies the host can load, unless asked for all of them
+                if (!IncludeAllTargetFrameworks && !CanLoadTargetFramework(Assembly.GetEntryAssembly(), candidateAssembly))
                 {
                     log.Debug("  Unable to load this assembly");
                     return;
@@ -479,7 +487,7 @@ namespace NUnit.Extensibility
             log.Info($"Scanning {extensionAssembly.FilePath} for Extensions");
 
             var hostAssembly = Assembly.GetEntryAssembly();
-            if (!CanLoadTargetFramework(hostAssembly, extensionAssembly))
+            if (!IncludeAllTargetFrameworks && !CanLoadTargetFramework(hostAssembly, extensionAssembly))
             {
                 log.Info($"{extensionAssembly.FilePath} cannot be loaded on this runtime");
                 return;

@@ -332,6 +332,55 @@ namespace NUnit.Extensibility
         }
 
 #if NETCOREAPP
+        [Test]
+        public void ExtensionsForAnotherRuntimeAreIgnoredByDefault()
+        {
+            Assert.That(FindFakeExtensions(false, "net462").Extensions, Is.Empty);
+        }
+
+        [Test]
+        public void ExtensionsForAnotherRuntimeAreFoundOnRequest()
+        {
+            var manager = FindFakeExtensions(true, "net462");
+
+            // The fakes don't specify a path, so this also shows that their
+            // extension points can be deduced from .NET Framework types.
+            var node = manager.Extensions.Single(ext => ext.TypeName == FAKE_FRAMEWORK_DRIVER_EXTENSION);
+            Assert.That(node.Path, Is.EqualTo("/NUnit/Engine/FrameworkDrivers"));
+            Assert.That(node.Status, Is.EqualTo(ExtensionStatus.Unloaded));
+            Assert.That(node.AssemblyTargetFramework.Identifier, Is.EqualTo(".NETFramework"));
+
+            Assert.That(manager.Extensions.Select(ext => ext.TypeName),
+                Is.EquivalentTo(_extensionManager.Extensions.Select(ext => ext.TypeName).Where(name => !name.Contains("V3"))));
+        }
+
+        [Test]
+        public void ExtensionsBuiltForSeveralRuntimesAreFoundOnce()
+        {
+            var manager = FindFakeExtensions(true, "net462", "netstandard2.0");
+
+            Assert.That(manager.Extensions.Select(ext => ext.TypeName), Is.Unique.And.Not.Empty);
+        }
+
+        private ExtensionManager FindFakeExtensions(bool includeAllTargetFrameworks, params string[] runtimes)
+        {
+            var fakes = Path.GetDirectoryName(FAKE_EXTENSIONS_PARENT_DIRECTORY)!;
+            var manager = new ExtensionManager()
+            {
+                TypeExtensionPath = _defaultTestExtensionPath,
+                IncludeAllTargetFrameworks = includeAllTargetFrameworks
+            };
+
+            manager.FindExtensionPoints(Assembly.LoadFrom(Path.Combine(FAKE_EXTENSIONS_PARENT_DIRECTORY, FAKE_EXTENSIONS_FILENAME)));
+            foreach (var runtime in runtimes)
+                manager.FindExtensionAssemblies(Path.Combine(fakes, runtime));
+            manager.InstallExtensions();
+
+            return manager;
+        }
+#endif
+
+#if NETCOREAPP
         [TestCase("netstandard2.0", ExpectedResult = true)]
         //[TestCase("net462", ExpectedResult = false)]
         //[TestCase("net20", ExpectedResult = false)]
