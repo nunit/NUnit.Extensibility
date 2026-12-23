@@ -237,14 +237,14 @@ namespace NUnit.Extensibility
         }
 
         /// <summary>
-        /// Enable or disable an extension. An extension with an error can't be enabled.
+        /// Enable or disable an extension. One that was rejected when it was found can't be enabled.
         /// </summary>
         public void EnableExtension(string typeName, bool enabled)
         {
             foreach (var node in _extensions)
                 if (node.TypeName == typeName)
                 {
-                    if (enabled && node.Status == ExtensionStatus.Error)
+                    if (enabled && node.IsRejected)
                         log.Warning($"Extension {typeName} can't be enabled: {node.Exception?.Message}");
                     else
                         node.Enabled = enabled;
@@ -585,9 +585,7 @@ namespace NUnit.Extensibility
                     if (error is not null)
                     {
                         log.Error($"  {extensionType.FullName} can't run and is disabled: {error}");
-                        node.Status = ExtensionStatus.Error;
-                        node.Enabled = false;
-                        node.Exception = new ExtensibilityException(error);
+                        node.Reject(error);
                     }
 
                     if (ep is null)

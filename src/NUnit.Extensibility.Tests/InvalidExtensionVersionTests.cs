@@ -74,6 +74,72 @@ namespace NUnit.Extensibility
                 Is.EqualTo(new[] { typeof(ValidVersions) }));
         }
 
+        [TestCaseSource(nameof(RejectedExtensions))]
+        public void RejectedExtensionCannotBeEnabled(string typeName)
+        {
+            FindExtensions();
+            var node = GetExtensionNode(typeName);
+
+            _extensionManager.EnableExtension(node.TypeName, true);
+            Assert.That(node.Enabled, Is.False);
+
+            node.Enabled = true;
+            Assert.That(node.Enabled, Is.False);
+        }
+
+        [TestCaseSource(nameof(RejectedExtensions))]
+        public void RejectedExtensionHasNoExtensionObject(string typeName)
+        {
+            FindExtensions();
+            var node = GetExtensionNode(typeName);
+            var status = node.Status;
+            var reason = node.Exception;
+
+            Assert.That(node.ExtensionObject, Is.Null);
+
+            // What we report about it hasn't changed
+            Assert.That(node.Status, Is.EqualTo(status));
+            Assert.That(node.Exception, Is.SameAs(reason));
+        }
+
+        [TestCaseSource(nameof(RejectedExtensions))]
+        public void RejectedExtensionCannotBeCreated(string typeName)
+        {
+            FindExtensions();
+            var node = GetExtensionNode(typeName);
+
+            Assert.That(() => node.CreateExtensionObject(),
+                Throws.TypeOf<ExtensibilityException>().With.Message.Contains(node.TypeName).And.Message.Contains(node.Exception!.Message));
+        }
+
+        [Test]
+        public void RejectedExtensionIsStillListed()
+        {
+            FindExtensions();
+
+            Assert.That(_extensionManager.GetExtensionNodes("/NUnit/Engine/TestEventListeners").Select(node => node.TypeName),
+                Does.Contain($"NUnit.Extensibility.{nameof(ExtensibilityVersionWithOnePart)}"));
+        }
+
+        [Test]
+        public void ExtensionThatFailedToConstructMayBeEnabledAgain()
+        {
+            FindExtensions();
+            var node = GetExtensionNode(nameof(FailsToConstruct));
+            Assert.That(node.ExtensionObject, Is.Null);
+            Assert.That(node.Status, Is.EqualTo(ExtensionStatus.Error));
+            Assert.That(node.Enabled, Is.False);
+
+            _extensionManager.EnableExtension(node.TypeName, true);
+            Assert.That(node.Enabled, Is.True);
+        }
+
+        private static readonly string[] RejectedExtensions =
+        [
+            nameof(ExtensibilityVersionWithOnePart),
+            nameof(InvalidVersionWithNoExtensionPoint)
+        ];
+
         private void FindExtensions() =>
             _extensionManager.FindExtensionsInAssembly(new ExtensionAssembly(GetType().Assembly.Location, false));
 
@@ -104,6 +170,12 @@ namespace NUnit.Extensibility
     [Extension(ExtensibilityVersion = "4")]
     public class InvalidVersionWithNoExtensionPoint
     {
+    }
+
+    [Extension(Enabled = false)]
+    public class FailsToConstruct : ValidVersions
+    {
+        public FailsToConstruct() => throw new System.InvalidOperationException("Can't be constructed");
     }
 
     // Last, so that it's found only if the invalid ones don't stop the search

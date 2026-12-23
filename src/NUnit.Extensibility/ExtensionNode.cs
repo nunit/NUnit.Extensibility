@@ -19,6 +19,8 @@ namespace NUnit.Extensibility
         private static readonly Logger log = InternalTrace.GetLogger(typeof(ExtensionNode));
 
         private object? _extensionObject;
+        private bool _enabled;
+        private string? _rejectionReason;
         private readonly Dictionary<string, List<string>> _properties = new Dictionary<string, List<string>>();
 
         /// <summary>
@@ -66,9 +68,14 @@ namespace NUnit.Extensibility
 
         /// <summary>
         /// Gets or sets a value indicating whether this <see cref="NUnit.Engine.Extensibility.ExtensionNode"/> is enabled.
+        /// An extension that was rejected when it was found stays disabled.
         /// </summary>
         /// <value><c>true</c> if enabled; otherwise, <c>false</c>.</value>
-        public bool Enabled { get; set; }
+        public bool Enabled
+        {
+            get => _enabled;
+            set => _enabled = value && !IsRejected;
+        }
 
         /// <summary>
         /// Status of this extension
@@ -118,13 +125,14 @@ namespace NUnit.Extensibility
         /// Gets an object of the specified extension type, loading the Assembly
         /// and creating the object as needed. Note that this property always
         /// returns the same object. Use CreateExtensionObject if a new one is
-        /// needed each time or to specify arguments.
+        /// needed each time or to specify arguments. Returns null if the object
+        /// can't be created or if the extension was rejected when it was found.
         /// </summary>
         public object? ExtensionObject
         {
             get
             {
-                if (_extensionObject is null)
+                if (_extensionObject is null && !IsRejected)
                     try
                     {
                         _extensionObject = CreateExtensionObject();
@@ -149,8 +157,12 @@ namespace NUnit.Extensibility
         /// <summary>
         /// Gets a newly created extension object, created in the current application domain
         /// </summary>
+        /// <exception cref="ExtensibilityException">The extension was rejected when it was found</exception>
         public object CreateExtensionObject(params object[] args)
         {
+            if (IsRejected)
+                throw new ExtensibilityException($"Extension {TypeName} can't run: {_rejectionReason}");
+
 #if NETFRAMEWORK
             object obj = AppDomain.CurrentDomain.CreateInstanceFromAndUnwrap(
                 AssemblyPath, TypeName, false, 0, null, args, null, null).ShouldNotBeNull();
@@ -172,6 +184,24 @@ namespace NUnit.Extensibility
         }
 
         #endregion
+
+        /// <summary>
+        /// Gets a value indicating whether the extension was found to be one that can never run.
+        /// Unlike Status, this doesn't change.
+        /// </summary>
+        internal bool IsRejected => _rejectionReason is not null;
+
+        /// <summary>
+        /// Used by ExtensionManager to mark an extension that can never run. It's kept so that it
+        /// can be listed with the reason, but it's disabled and no extension object is created.
+        /// </summary>
+        internal void Reject(string reason)
+        {
+            _rejectionReason = reason;
+            Status = ExtensionStatus.Error;
+            Enabled = false;
+            Exception = new ExtensibilityException(reason);
+        }
 
         /// <summary>
         /// Used by ExtensionManger to add a value to the node's properties collection.
