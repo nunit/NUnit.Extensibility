@@ -8,6 +8,8 @@ namespace NUnit.Extensibility
     /// <summary>
     /// This is a simple utility class used by the ExtensionManager to keep track of ExtensionAssemblies.
     /// It maps assemblies by their name and keeps track of evaluated assembly paths.
+    /// Normally, it keeps one assembly for each name. If KeepAllTargetFrameworks is set,
+    /// it keeps one for each target framework of that name.
     /// It allows writing tests to show that no duplicate extension assemblies are loaded.
     /// </summary>
     internal class ExtensionAssemblyTracker : IEnumerable<ExtensionAssembly>
@@ -16,6 +18,8 @@ namespace NUnit.Extensibility
 
         private readonly HashSet<string> _evaluatedPaths = new HashSet<string>();
         private readonly Dictionary<string, ExtensionAssembly> _byName = new Dictionary<string, ExtensionAssembly>();
+
+        public bool KeepAllTargetFrameworks { get; set; }
 
         public int Count => +_byName.Count;
 
@@ -27,7 +31,9 @@ namespace NUnit.Extensibility
 
         public void AddOrUpdate(ExtensionAssembly candidateAssembly)
         {
-            string assemblyName = candidateAssembly.AssemblyName;
+            string assemblyName = KeepAllTargetFrameworks
+                ? $"{candidateAssembly.AssemblyName} ({candidateAssembly.FrameworkName})"
+                : candidateAssembly.AssemblyName;
             _evaluatedPaths.Add(candidateAssembly.FilePath);
 
             // Do we already have a copy of the same assembly at a different path?

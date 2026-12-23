@@ -96,6 +96,28 @@ namespace NUnit.Engine.Fakes
         public void SomeMethod() => throw new NotImplementedException();
     }
 
+    // IDisposable comes from a framework assembly, which may not be found
+    // when the extension targets a framework other than the host's.
+    [Extension]
+    public class FakeDisposableExtension : MarshalByRefObject, IDisposable, ITestEventListener
+    {
+        public void Dispose() => throw new NotImplementedException();
+
+        public void OnTestEvent(string report) => throw new NotImplementedException();
+    }
+
+    // Each build of this assembly has an extension that the other one doesn't
+#if NETFRAMEWORK
+    [Extension]
+    public class FakeNetFrameworkOnlyExtension : ITestEventListener
+#else
+    [Extension]
+    public class FakeNetStandardOnlyExtension : ITestEventListener
+#endif
+    {
+        public void OnTestEvent(string report) => throw new NotImplementedException();
+    }
+
     [Extension(ExtensibilityVersion = "999.0")]
     public class FakeExtensionRequiringNewExtensibility : FakeEventListenerExtension
     {
