@@ -41,10 +41,26 @@ namespace NUnit.Extensibility
         private const string FAKE_DISABLED_EXTENSION = "NUnit.Engine.Fakes.FakeDisabledExtension";
         private const string FAKE_EXTENSION_WITH_NO_EXTENSION_POINT = "NUnit.Engine.Fakes.FakeExtension_NoExtensionPointFound";
         private const string FAKE_EXTENSION_REQUIRING_OLD_EXTENSIBILITY = "NUnit.Engine.Fakes.FakeExtensionRequiringOldExtensibility";
+        private const string FAKE_DISPOSABLE_EXTENSION = "NUnit.Engine.Fakes.FakeDisposableExtension";
+        private const string FAKE_NETFRAMEWORK_ONLY_EXTENSION = "NUnit.Engine.Fakes.FakeNetFrameworkOnlyExtension";
+        private const string FAKE_NETSTANDARD_ONLY_EXTENSION = "NUnit.Engine.Fakes.FakeNetStandardOnlyExtension";
         private const string FAKE_V3_PROJECT_LOADER_EXTENSION = "NUnit.Engine.Fakes.FakeV3ProjectLoaderExtension";
         private const string FAKE_V3_RESULT_WRITER_EXTENSION = "NUnit.Engine.Fakes.FakeV3ResultWriterExtension";
         private const string FAKE_V3_EVENT_LISTENER_EXTENSION = "NUnit.Engine.Fakes.FakeV3EventListenerExtension";
         private const string FAKE_V3_SERVICE_EXTENSION = "NUnit.Engine.Fakes.FakeV3ServiceExtension";
+
+        // The builds of the fakes, with an extension found only in each of them
+#if NETFRAMEWORK
+        private const string THIS_RUNTIME = "net462";
+        private const string THIS_RUNTIME_ONLY_EXTENSION = FAKE_NETFRAMEWORK_ONLY_EXTENSION;
+        private const string OTHER_RUNTIME = "netstandard2.0";
+        private const string OTHER_RUNTIME_ONLY_EXTENSION = FAKE_NETSTANDARD_ONLY_EXTENSION;
+#else
+        private const string THIS_RUNTIME = "netstandard2.0";
+        private const string THIS_RUNTIME_ONLY_EXTENSION = FAKE_NETSTANDARD_ONLY_EXTENSION;
+        private const string OTHER_RUNTIME = "net462";
+        private const string OTHER_RUNTIME_ONLY_EXTENSION = FAKE_NETFRAMEWORK_ONLY_EXTENSION;
+#endif
 
         private readonly string[] KnownExtensions =
         {
@@ -57,6 +73,8 @@ namespace NUnit.Extensibility
             FAKE_DISABLED_EXTENSION,
             FAKE_EXTENSION_WITH_NO_EXTENSION_POINT,
             FAKE_EXTENSION_REQUIRING_OLD_EXTENSIBILITY,
+            FAKE_DISPOSABLE_EXTENSION,
+            THIS_RUNTIME_ONLY_EXTENSION,
 #if SUPPORT_V3_EXTENSIONS
             FAKE_V3_PROJECT_LOADER_EXTENSION,
             FAKE_V3_RESULT_WRITER_EXTENSION,
@@ -112,9 +130,9 @@ namespace NUnit.Extensibility
             ];
 
 #if SUPPORT_V3_EXTENSIONS
-            _expectedExtensionCounts = [1, 1, 2, 2, 4, 2];
+            _expectedExtensionCounts = [1, 1, 2, 2, 6, 2];
 #else
-            _expectedExtensionCounts = [1, 1, 1, 1, 3, 1];
+            _expectedExtensionCounts = [1, 1, 1, 1, 5, 1];
 #endif
         }
 
@@ -365,6 +383,86 @@ namespace NUnit.Extensibility
             var extensionAssembly = new ExtensionAssembly(assemblyName, false);
 
             Assert.That(() => service.FindExtensionsInAssembly(extensionAssembly), Throws.Nothing);
+        }
+
+        [Test]
+        public void ExtensionsForAnotherRuntimeAreIgnoredByDefault()
+        {
+            Assert.That(FindFakeExtensions(false, OTHER_RUNTIME).Extensions, Is.Empty);
+        }
+
+        [Test]
+        public void ExtensionsForAnotherRuntimeAreFoundOnRequest()
+        {
+            var manager = FindFakeExtensions(true, OTHER_RUNTIME);
+
+            // The fakes don't specify a path, so this also shows that their
+            // extension points can be deduced from types for the other runtime.
+            var node = manager.Extensions.Single(ext => ext.TypeName == FAKE_FRAMEWORK_DRIVER_EXTENSION);
+            Assert.That(node.Path, Is.EqualTo("/NUnit/Engine/FrameworkDrivers"));
+            Assert.That(node.Status, Is.EqualTo(ExtensionStatus.Unloaded));
+            Assert.That(node.AssemblyPath, Does.Contain(OTHER_RUNTIME));
+
+            Assert.That(manager.Extensions.Select(ext => ext.TypeName),
+                Is.EquivalentTo(KnownExtensions.Where(name => !name.Contains("V3") && name != THIS_RUNTIME_ONLY_EXTENSION).Concat(new[] { OTHER_RUNTIME_ONLY_EXTENSION })));
+        }
+
+        [TestCase(THIS_RUNTIME)]
+        [TestCase(OTHER_RUNTIME)]
+        public void ExtensionPointIsFoundWhenAnotherInterfaceCannotBeResolved(string runtime)
+        {
+            var node = FindFakeExtensions(true, runtime).Extensions.Single(ext => ext.TypeName == FAKE_DISPOSABLE_EXTENSION);
+
+            Assert.That(node.Path, Is.EqualTo("/NUnit/Engine/TestEventListeners"));
+            Assert.That(node.Status, Is.EqualTo(ExtensionStatus.Unloaded));
+        }
+
+        [TestCase(THIS_RUNTIME, OTHER_RUNTIME)]
+        [TestCase(OTHER_RUNTIME, THIS_RUNTIME)]
+        public void ExtensionsInAnyBuildAreFoundOnRequest(params string[] runtimes)
+        {
+            var manager = FindFakeExtensions(true, runtimes);
+
+            // Those in both builds are found once
+            Assert.That(manager.Extensions.Select(ext => ext.TypeName),
+                Is.EquivalentTo(KnownExtensions.Where(name => !name.Contains("V3")).Concat(new[] { OTHER_RUNTIME_ONLY_EXTENSION })));
+            Assert.That(manager.GetExtensionPoint("/NUnit/Engine/TestEventListeners")!.Extensions.Select(ext => ext.TypeName), Is.Unique);
+        }
+
+        [TestCase(THIS_RUNTIME, OTHER_RUNTIME)]
+        [TestCase(OTHER_RUNTIME, THIS_RUNTIME)]
+        public void BuildTheHostCanLoadIsPreferred(params string[] runtimes)
+        {
+            foreach (var node in FindFakeExtensions(true, runtimes).Extensions)
+            {
+                string expected = node.TypeName == OTHER_RUNTIME_ONLY_EXTENSION ? OTHER_RUNTIME : THIS_RUNTIME;
+                Assert.That(node.AssemblyPath, Does.Contain(expected), node.TypeName);
+            }
+        }
+
+        [TestCase(THIS_RUNTIME, OTHER_RUNTIME)]
+        [TestCase(OTHER_RUNTIME, THIS_RUNTIME)]
+        public void OnlyTheBuildTheHostCanLoadIsUsedByDefault(params string[] runtimes)
+        {
+            Assert.That(FindFakeExtensions(false, runtimes).Extensions.Select(ext => ext.TypeName),
+                Is.EquivalentTo(KnownExtensions.Where(name => !name.Contains("V3"))));
+        }
+
+        private ExtensionManager FindFakeExtensions(bool includeAllTargetFrameworks, params string[] runtimes)
+        {
+            var fakes = Path.GetDirectoryName(FAKE_EXTENSIONS_PARENT_DIRECTORY)!;
+            var manager = new ExtensionManager()
+            {
+                TypeExtensionPath = _defaultTestExtensionPath,
+                IncludeAllTargetFrameworks = includeAllTargetFrameworks
+            };
+
+            manager.FindExtensionPoints(Assembly.LoadFrom(Path.Combine(FAKE_EXTENSIONS_PARENT_DIRECTORY, FAKE_EXTENSIONS_FILENAME)));
+            foreach (var runtime in runtimes)
+                manager.FindExtensionAssemblies(Path.Combine(fakes, runtime));
+            manager.InstallExtensions();
+
+            return manager;
         }
 
 #if NETCOREAPP

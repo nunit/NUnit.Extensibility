@@ -78,6 +78,20 @@ namespace NUnit.Extensibility
         public string[] PackagePrefixes { get; set; } = ["NUnit.Extension."];
         public string TypeExtensionPath { get; set; } = DEFAULT_TYPE_EXTENSION_PATH;
 
+        /// <summary>
+        /// Gets or sets a value indicating whether to include extensions that target
+        /// a framework the current process can't load. This is for hosts that only list
+        /// extensions: creating such an extension fails. If an assembly has builds for
+        /// several frameworks, extensions in any of them are included, each of them once,
+        /// from a build the process can load if there is one. Set it before calling any
+        /// of the Find methods. The default is false.
+        /// </summary>
+        public bool IncludeAllTargetFrameworks
+        {
+            get => _assemblyTracker.KeepAllTargetFrameworks;
+            set => _assemblyTracker.KeepAllTargetFrameworks = value;
+        }
+
         #region Extension Points
 
         /// <summary>
@@ -264,12 +278,31 @@ namespace NUnit.Extensibility
             {
                 _extensionsAreInstalled = true;
 
-                foreach (var candidate in _assemblyTracker)
-                    FindExtensionsInAssembly(candidate);
+                // There's more than one build of an assembly only if we are including all target frameworks
+                foreach (var builds in _assemblyTracker.GroupBy(candidate => candidate.AssemblyName))
+                {
+                    var typesFound = new HashSet<string>();
+                    foreach (var candidate in IncludeAllTargetFrameworks ? InOrderOfPreference(builds) : builds)
+                        FindExtensionsInAssembly(candidate, typesFound);
+                }
             }
         }
 
         #endregion
+
+        /// <summary>
+        /// Order the builds of an assembly, starting with those the host can load. Otherwise,
+        /// use the same rules as when we select a single assembly.
+        /// </summary>
+        private IEnumerable<ExtensionAssembly> InOrderOfPreference(IEnumerable<ExtensionAssembly> builds)
+        {
+            var hostAssembly = Assembly.GetEntryAssembly();
+
+            return builds
+                .OrderByDescending(build => CanLoadTargetFramework(hostAssembly, build))
+                .ThenBy(build => build, Comparer<ExtensionAssembly>.Create((x, y) =>
+                    x.IsBetterVersionOf(y) ? -1 : y.IsBetterVersionOf(x) ? 1 : 0));
+        }
 
         #region Extension Nodes
 
@@ -324,7 +357,9 @@ namespace NUnit.Extensibility
             if (ep is not null)
                 return ep;
 
-            TypeDefinition typeDef = typeRef.Resolve();
+            TypeDefinition? typeDef = ResolveType(typeRef);
+            if (typeDef is null)
+                return null;
 
             foreach (InterfaceImplementation iface in typeDef.Interfaces)
             {
@@ -337,6 +372,24 @@ namespace NUnit.Extensibility
             return baseType is not null && baseType.FullName != "System.Object"
                 ? DeduceExtensionPointFromType(baseType)
                 : null;
+        }
+
+        /// <summary>
+        /// Get the definition of a type or null if it can't be found. That's normal
+        /// for framework types, whose assemblies may not be where we can find them.
+        /// They can't lead to one of our extension points, so there's no match.
+        /// </summary>
+        private static TypeDefinition? ResolveType(TypeReference typeRef)
+        {
+            try
+            {
+                return typeRef.Resolve();
+            }
+            catch (AssemblyResolutionException ex)
+            {
+                log.Debug($"  Unable to resolve {typeRef.FullName}: {ex.Message}");
+                return null;
+            }
         }
 
         /// <summary>
@@ -437,8 +490,8 @@ namespace NUnit.Extensibility
                 var candidateAssembly = new ExtensionAssembly(filePath, fromWildCard);
                 string assemblyName = candidateAssembly.AssemblyName;
 
-                // We never add assemblies unless the host can load them
-                if (!CanLoadTargetFramework(Assembly.GetEntryAssembly(), candidateAssembly))
+                // We only add assemblies the host can load, unless asked for all of them
+                if (!IncludeAllTargetFrameworks && !CanLoadTargetFramework(Assembly.GetEntryAssembly(), candidateAssembly))
                 {
                     log.Debug("  Unable to load this assembly");
                     return;
@@ -483,12 +536,20 @@ namespace NUnit.Extensibility
         /// NUnit.Extensibility or of the host are ignored. Those that can never
         /// run are reported as errors and disabled. Public for testing.
         /// </summary>
-        public void FindExtensionsInAssembly(ExtensionAssembly extensionAssembly)
+        public void FindExtensionsInAssembly(ExtensionAssembly extensionAssembly) =>
+            FindExtensionsInAssembly(extensionAssembly, new HashSet<string>());
+
+        /// <param name="extensionAssembly">The assembly to scan</param>
+        /// <param name="typesFound">
+        /// Names of extension types already found in another build of the same
+        /// assembly, which are skipped. Those found here are added.
+        /// </param>
+        private void FindExtensionsInAssembly(ExtensionAssembly extensionAssembly, HashSet<string> typesFound)
         {
             log.Info($"Scanning {extensionAssembly.FilePath} for Extensions");
 
             var hostAssembly = Assembly.GetEntryAssembly();
-            if (!CanLoadTargetFramework(hostAssembly, extensionAssembly))
+            if (!IncludeAllTargetFrameworks && !CanLoadTargetFramework(hostAssembly, extensionAssembly))
             {
                 log.Info($"{extensionAssembly.FilePath} cannot be loaded on this runtime");
                 return;
@@ -536,6 +597,12 @@ namespace NUnit.Extensibility
                             log.Warning($"  Ignoring {extensionType.Name}. It requires host version {hostVersionSetting}.");
                             continue;
                         }
+                    }
+
+                    if (!typesFound.Add(extensionType.FullName))
+                    {
+                        log.Debug($"  Skipping {extensionType.Name}. It was found in another build of this assembly.");
+                        continue;
                     }
 
                     string? extensionAttrPath = (string?)extensionAttr.GetNamedArgument(nameof(ExtensionAttribute.Path));
