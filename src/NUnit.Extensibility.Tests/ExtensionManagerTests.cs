@@ -40,6 +40,7 @@ namespace NUnit.Extensibility
         private const string FAKE_SERVICE_EXTENSION = "NUnit.Engine.Fakes.FakeServiceExtension";
         private const string FAKE_DISABLED_EXTENSION = "NUnit.Engine.Fakes.FakeDisabledExtension";
         private const string FAKE_EXTENSION_WITH_NO_EXTENSION_POINT = "NUnit.Engine.Fakes.FakeExtension_NoExtensionPointFound";
+        private const string FAKE_EXTENSION_REQUIRING_OLD_EXTENSIBILITY = "NUnit.Engine.Fakes.FakeExtensionRequiringOldExtensibility";
         private const string FAKE_DISPOSABLE_EXTENSION = "NUnit.Engine.Fakes.FakeDisposableExtension";
         private const string FAKE_NETFRAMEWORK_ONLY_EXTENSION = "NUnit.Engine.Fakes.FakeNetFrameworkOnlyExtension";
         private const string FAKE_NETSTANDARD_ONLY_EXTENSION = "NUnit.Engine.Fakes.FakeNetStandardOnlyExtension";
@@ -71,12 +72,23 @@ namespace NUnit.Extensibility
             FAKE_SERVICE_EXTENSION,
             FAKE_DISABLED_EXTENSION,
             FAKE_EXTENSION_WITH_NO_EXTENSION_POINT,
+            FAKE_EXTENSION_REQUIRING_OLD_EXTENSIBILITY,
             FAKE_DISPOSABLE_EXTENSION,
             THIS_RUNTIME_ONLY_EXTENSION,
 #if SUPPORT_V3_EXTENSIONS
             FAKE_V3_PROJECT_LOADER_EXTENSION,
             FAKE_V3_RESULT_WRITER_EXTENSION,
             FAKE_V3_EVENT_LISTENER_EXTENSION,
+            FAKE_V3_SERVICE_EXTENSION
+#endif
+        };
+
+        // Extensions that NUnit 4 can't run. They are found, but reported as errors.
+        private static readonly string[] ExtensionsThatCannotRun =
+        {
+            FAKE_EXTENSION_REQUIRING_OLD_EXTENSIBILITY,
+#if SUPPORT_V3_EXTENSIONS
+            FAKE_V3_PROJECT_LOADER_EXTENSION,
             FAKE_V3_SERVICE_EXTENSION
 #endif
         };
@@ -118,9 +130,9 @@ namespace NUnit.Extensibility
             ];
 
 #if SUPPORT_V3_EXTENSIONS
-            _expectedExtensionCounts = [1, 1, 2, 2, 5, 2];
+            _expectedExtensionCounts = [1, 1, 2, 2, 6, 2];
 #else
-            _expectedExtensionCounts = [1, 1, 1, 1, 4, 1];
+            _expectedExtensionCounts = [1, 1, 1, 1, 5, 1];
 #endif
         }
 
@@ -195,7 +207,9 @@ namespace NUnit.Extensibility
             {
                 var expectedStatus = node.TypeName == FAKE_EXTENSION_WITH_NO_EXTENSION_POINT
                     ? ExtensionStatus.Unknown
-                    : ExtensionStatus.Unloaded;
+                    : ExtensionsThatCannotRun.Contains(node.TypeName)
+                        ? ExtensionStatus.Error
+                        : ExtensionStatus.Unloaded;
                 Assert.That(node.Status, Is.EqualTo(expectedStatus), $"Invalid Status for {node.TypeName}");
             }
         }
@@ -205,10 +219,33 @@ namespace NUnit.Extensibility
         {
             foreach (var node in _extensionManager.Extensions)
             {
-                var shouldBeEnabled = node.TypeName != FAKE_DISABLED_EXTENSION;
-                Assert.That(node.Enabled, Is.EqualTo(shouldBeEnabled));
+                var shouldBeEnabled = node.TypeName != FAKE_DISABLED_EXTENSION
+                    && !ExtensionsThatCannotRun.Contains(node.TypeName);
+                Assert.That(node.Enabled, Is.EqualTo(shouldBeEnabled), $"Invalid Enabled for {node.TypeName}");
             }
         }
+
+        [Test]
+        public void ExtensionRequiringExtensibilityBelow4_0IsReportedWithTheReason()
+        {
+            var node = GetExtensionNode(FAKE_EXTENSION_REQUIRING_OLD_EXTENSIBILITY);
+
+            Assert.That(node.Status, Is.EqualTo(ExtensionStatus.Error));
+            Assert.That(node.Exception?.Message, Does.Contain("ExtensibilityVersion").And.Contain("3.99").And.Contain("4.0"));
+        }
+
+        [TestCaseSource(nameof(ExtensionsThatCannotRun))]
+        public void ExtensionThatCannotRunStaysDisabledWhenEnabledByName(string typeName)
+        {
+            _extensionManager.EnableExtension(typeName, true);
+
+            var node = GetExtensionNode(typeName);
+            Assert.That(node.Enabled, Is.False);
+            Assert.That(node.Status, Is.EqualTo(ExtensionStatus.Error));
+        }
+
+        private ExtensionNode GetExtensionNode(string typeName) =>
+            _extensionManager.Extensions.Single(node => node.TypeName == typeName);
 
         [Test]
         public void CanGetExtensionPointsByPath()
@@ -293,18 +330,17 @@ namespace NUnit.Extensibility
                 Has.Some.InstanceOf<Wrappers.TestEventListenerWrapper>());
         }
 
-        [Test]
-        public void V3ExtensionThatCannotBeWrappedIsMarkedAsError()
+        [TestCase(FAKE_V3_PROJECT_LOADER_EXTENSION, "/NUnit/Engine/ProjectLoaders")]
+        [TestCase(FAKE_V3_SERVICE_EXTENSION, "/NUnit/Engine/Services")]
+        public void V3ExtensionThatCannotBeWrappedIsReportedWithTheReason(string typeName, string path)
         {
-            var node = GetExtensionNode(FAKE_V3_PROJECT_LOADER_EXTENSION);
+            // The extension object isn't used: the error is reported when the extension is found.
+            var node = GetExtensionNode(typeName);
 
-            Assert.That(node.ExtensionObject, Is.Null);
             Assert.That(node.Status, Is.EqualTo(ExtensionStatus.Error));
-            Assert.That(node.Exception, Is.Not.Null);
+            Assert.That(node.Path, Is.EqualTo(path));
+            Assert.That(node.Exception?.Message, Does.Contain("wrapper").And.Contain(path));
         }
-
-        private ExtensionNode GetExtensionNode(string typeName) =>
-            _extensionManager.Extensions.Single(node => node.TypeName == typeName);
 #endif
 
         [Test]

@@ -39,7 +39,9 @@ namespace NUnit.Extensibility
 
         /// <summary>
         /// The minimum assembly version of NUnit.Extensibility required by this
-        /// extension. If omitted, the minimum is 4.0.
+        /// extension, as two to four numbers, such as "4.0". If omitted, it's 4.0,
+        /// which is also the lowest value allowed. An extension with a lower or
+        /// invalid value is reported as an error and can't run.
         /// </summary>
         public string? ExtensibilityVersion { get; set; }
 
@@ -47,7 +49,8 @@ namespace NUnit.Extensibility
         /// The minimum assembly version of the host's entry assembly required
         /// by this extension. If set, the host must have a managed entry assembly
         /// whose version meets the requirement. If omitted, there is no host
-        /// version requirement.
+        /// version requirement. The value is two to four numbers, such as "4.0".
+        /// An extension with an invalid value is reported as an error and can't run.
         /// </summary>
         public string? HostVersion { get; set; }
     }

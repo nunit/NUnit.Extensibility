@@ -18,6 +18,16 @@ namespace NUnit.Extensibility
         private readonly object _wrappedInstance;
         private readonly Type _wrappedType;
 
+        /// <summary>
+        /// Returns true if V3 extensions for the V4 extension point at this path can be wrapped.
+        /// Must be kept in step with <see cref="Wrap"/>.
+        /// </summary>
+        public static bool CanWrap(string path) =>
+            path == "/NUnit/Engine/TestEventListeners" || path == "/NUnit/Engine/ResultWriters";
+
+        public static string NoWrapperMessage(string path) =>
+            $"NUnit 3 extensions for {path} aren't supported: no wrapper is available.";
+
         public static ExtensionWrapper Wrap(object extension, string path)
         {
             // The path is that of the V4 extension point on which the V3 extension was installed.
@@ -32,7 +42,7 @@ namespace NUnit.Extensibility
                 case "/NUnit/Engine/ResultWriters":
                     return new ResultWriterWrapper(extension);
                 default:
-                    throw new ExtensibilityException($"No wrapper available for extension path {path}");
+                    throw new ExtensibilityException(NoWrapperMessage(path));
             }
         }
 

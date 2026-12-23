@@ -22,7 +22,7 @@ namespace NUnit.Engine.Fakes
         public bool IsSupportedTestFramework(AssemblyName reference) => throw new NotImplementedException();
     }
 
-    [Extension(ExtensibilityVersion = "3.99")]
+    [Extension(ExtensibilityVersion = "4.0")]
     public class FakeProjectLoaderExtension : IProjectLoader
     {
         public bool CanLoadFrom(string path) => throw new NotImplementedException();
@@ -94,6 +94,11 @@ namespace NUnit.Engine.Fakes
     public class FakeExtension_NoExtensionPointFound
     {
         public void SomeMethod() => throw new NotImplementedException();
+    }
+
+    [Extension(ExtensibilityVersion = "3.99")]
+    public class FakeExtensionRequiringOldExtensibility : FakeEventListenerExtension
+    {
     }
 
     // IDisposable comes from a framework assembly, which may not be found
