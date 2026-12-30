@@ -52,6 +52,11 @@ namespace NUnit.Extensibility
         /// version requirement. The value is two to four numbers, such as "4.0".
         /// An extension with an invalid value is reported as an error and can't run.
         /// </summary>
+        /// <remarks>
+        /// Leave this out if the extension is intended for more than one host, since
+        /// each host has its own version numbers. A host that doesn't meet the
+        /// requirement ignores the extension, with only a warning in the log.
+        /// </remarks>
         public string? HostVersion { get; set; }
     }
 }
