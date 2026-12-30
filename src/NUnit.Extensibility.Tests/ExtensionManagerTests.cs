@@ -7,6 +7,7 @@ using NUnit.Engine;
 using NUnit.Engine.Extensibility;
 using System.IO;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Collections.Generic;
 
 namespace NUnit.Extensibility
@@ -174,6 +175,47 @@ namespace NUnit.Extensibility
         {
             var found = _extensionManager.Extensions.Any(ext => ext.TypeName == $"NUnit.Engine.Fakes.{typeName}");
             Assert.That(found, Is.EqualTo(expected));
+        }
+
+        [TestCase("998.0.0.0", false)]
+        [TestCase("999.0.0.0", true)]
+        [TestCase("1000.0.0.0", true)]
+        public void ExplicitHostAssemblyDeterminesVersionButNotLoadableTargetFrameworks(string version, bool expected)
+        {
+            const string requiresNewHost = "NUnit.Engine.Fakes.FakeExtensionRequiringNewHost";
+            var name = new AssemblyName("ExplicitHost") { Version = new Version(version) };
+            // A dynamic assembly has no on-disk target-framework metadata. The
+            // running entry assembly must still determine framework compatibility.
+            var host = AssemblyBuilder.DefineDynamicAssembly(name, AssemblyBuilderAccess.Run);
+            var manager = FindFakeExtensions(false, host, OTHER_RUNTIME, THIS_RUNTIME);
+            try
+            {
+                Assert.That(manager.Extensions.Any(ext => ext.TypeName == requiresNewHost), Is.EqualTo(expected));
+                Assert.That(manager.Extensions.Any(ext => ext.TypeName == THIS_RUNTIME_ONLY_EXTENSION), Is.True);
+                Assert.That(manager.Extensions.Any(ext => ext.TypeName == OTHER_RUNTIME_ONLY_EXTENSION), Is.False);
+            }
+            finally
+            {
+                manager.Dispose();
+            }
+        }
+
+        [Test]
+        public void ExplicitHostAssemblyDoesNotRestrictListingOtherTargetFrameworks()
+        {
+            var name = new AssemblyName("ListingHost") { Version = new Version(999, 0, 0, 0) };
+            var host = AssemblyBuilder.DefineDynamicAssembly(name, AssemblyBuilderAccess.Run);
+            var manager = FindFakeExtensions(true, host, THIS_RUNTIME, OTHER_RUNTIME);
+            try
+            {
+                Assert.That(manager.Extensions.Any(ext => ext.TypeName == "NUnit.Engine.Fakes.FakeExtensionRequiringNewHost"), Is.True);
+                Assert.That(manager.Extensions.Any(ext => ext.TypeName == THIS_RUNTIME_ONLY_EXTENSION), Is.True);
+                Assert.That(manager.Extensions.Any(ext => ext.TypeName == OTHER_RUNTIME_ONLY_EXTENSION), Is.True);
+            }
+            finally
+            {
+                manager.Dispose();
+            }
         }
 
         [TestCase("4.0.1.0", "4.0.0", true)]
@@ -449,12 +491,16 @@ namespace NUnit.Extensibility
         }
 
         private ExtensionManager FindFakeExtensions(bool includeAllTargetFrameworks, params string[] runtimes)
+            => FindFakeExtensions(includeAllTargetFrameworks, null, runtimes);
+
+        private ExtensionManager FindFakeExtensions(bool includeAllTargetFrameworks, Assembly? hostAssembly, params string[] runtimes)
         {
             var fakes = Path.GetDirectoryName(FAKE_EXTENSIONS_PARENT_DIRECTORY)!;
             var manager = new ExtensionManager()
             {
                 TypeExtensionPath = _defaultTestExtensionPath,
-                IncludeAllTargetFrameworks = includeAllTargetFrameworks
+                IncludeAllTargetFrameworks = includeAllTargetFrameworks,
+                HostAssembly = hostAssembly
             };
 
             manager.FindExtensionPoints(Assembly.LoadFrom(Path.Combine(FAKE_EXTENSIONS_PARENT_DIRECTORY, FAKE_EXTENSIONS_FILENAME)));
