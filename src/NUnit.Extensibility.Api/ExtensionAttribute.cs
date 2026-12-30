@@ -46,10 +46,12 @@ namespace NUnit.Extensibility
         public string? ExtensibilityVersion { get; set; }
 
         /// <summary>
-        /// The minimum assembly version of the host's entry assembly required
-        /// by this extension. If set, the host must have a managed entry assembly
-        /// whose version meets the requirement. If omitted, there is no host
-        /// version requirement. The value is two to four numbers, such as "4.0".
+        /// The minimum assembly version of the host required by this extension.
+        /// The host may designate an assembly for the version check; otherwise,
+        /// the managed entry assembly is used. If the requirement is set, that
+        /// assembly must exist and its version must meet the requirement.
+        /// If omitted, there is no host version requirement. The value is two
+        /// to four numbers, such as "4.0".
         /// An extension with an invalid value is reported as an error and can't run.
         /// </summary>
         /// <remarks>

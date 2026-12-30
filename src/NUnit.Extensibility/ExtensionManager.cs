@@ -79,6 +79,14 @@ namespace NUnit.Extensibility
         public string TypeExtensionPath { get; set; } = DEFAULT_TYPE_EXTENSION_PATH;
 
         /// <summary>
+        /// Gets or sets the assembly whose version is compared with an extension's
+        /// <see cref="ExtensionAttribute.HostVersion"/>. If null, the managed entry
+        /// assembly is used. Set this before finding extensions. The entry assembly
+        /// still determines which extension target frameworks can be loaded.
+        /// </summary>
+        public Assembly? HostAssembly { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether to include extensions that target
         /// a framework the current process can't load. This is for hosts that only list
         /// extensions: creating such an extension fails. If an assembly has builds for
@@ -548,8 +556,8 @@ namespace NUnit.Extensibility
         {
             log.Info($"Scanning {extensionAssembly.FilePath} for Extensions");
 
-            var hostAssembly = Assembly.GetEntryAssembly();
-            if (!IncludeAllTargetFrameworks && !CanLoadTargetFramework(hostAssembly, extensionAssembly))
+            var entryAssembly = Assembly.GetEntryAssembly();
+            if (!IncludeAllTargetFrameworks && !CanLoadTargetFramework(entryAssembly, extensionAssembly))
             {
                 log.Info($"{extensionAssembly.FilePath} cannot be loaded on this runtime");
                 return;
@@ -592,7 +600,7 @@ namespace NUnit.Extensibility
                     {
                         if (!Version.TryParse(hostVersionSetting, out Version? hostVersion))
                             error ??= InvalidVersionMessage(nameof(ExtensionAttribute.HostVersion), hostVersionSetting);
-                        else if (!MeetsMinimumVersion(hostAssembly?.GetName().Version, hostVersion))
+                        else if (!MeetsMinimumVersion((HostAssembly ?? entryAssembly)?.GetName().Version, hostVersion))
                         {
                             log.Warning($"  Ignoring {extensionType.Name}. It requires host version {hostVersionSetting}.");
                             continue;
